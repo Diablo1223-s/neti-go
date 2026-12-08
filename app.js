@@ -116,7 +116,7 @@ PLACES.forEach(p => { p.fixed = Array.isArray(p.ll); });  // координат�
 const GEO = "netigo-geo-v2";
 let geoCache = {}; try { geoCache = JSON.parse(localStorage.getItem(GEO)) || {}; } catch {}
 const saveGeo = () => { try { localStorage.setItem(GEO, JSON.stringify(geoCache)); } catch {} };
-let mapsKind = null, mapsPromise = null, geoRunning = false;
+let mapsKind = null, mapsPromise = null, geoRunning = false, yaGeoFailed = false;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function addScript(src) { return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
 function loadLeaflet() {
@@ -129,7 +129,7 @@ function loadMaps() {
     ? addScript(`https://api-maps.yandex.ru/2.1/?apikey=${encodeURIComponent(YANDEX_MAPS_KEY)}&lang=ru_RU`).then(() => new Promise(r => window.ymaps.ready(() => r("ya"))))
         .catch(err => { console.error("Яндекс Карты не загрузились, включаю OpenStreetMap", err); return loadLeaflet(); })
     : loadLeaflet())
-    .then(k => { mapsKind = k; const c = geoCache[k] || {}; PLACES.forEach(p => { if (!p.fixed && c[p.id]) p.ll = c[p.id]; }); return k; })
+    .then(k => { mapsKind = k; const c = { ...(geoCache.osm || {}), ...(geoCache[k] || {}) }; PLACES.forEach(p => { if (!p.fixed && c[p.id]) p.ll = c[p.id]; }); return k; })
     .catch(err => { console.error(err); mapsKind = null; });
   return mapsPromise;
 }
@@ -176,9 +176,11 @@ function makeMap(el, center, zoom) {
 }
 async function geocodeOne(addr) {
   const q = "Новосибирск, " + addr;
-  if (mapsKind === "ya") {
-    const r = await ymaps.geocode(q, { results: 1, boundedBy: [[54.75, 82.6], [55.2, 83.3]], strictBounds: true });
-    const o = r.geoObjects.get(0); return o ? o.geometry.getCoordinates() : null;
+  if (mapsKind === "ya" && !yaGeoFailed) {
+    try {
+      const r = await ymaps.geocode(q, { results: 1, boundedBy: [[54.75, 82.6], [55.2, 83.3]], strictBounds: true });
+      const o = r.geoObjects.get(0); if (o) return o.geometry.getCoordinates();
+    } catch (err) { yaGeoFailed = true; console.warn("Геокодер Яндекса недоступен для этого ключа, ищу адреса через OpenStreetMap", err); }
   }
   const r = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=ru&accept-language=ru&q=" + encodeURIComponent(q));
   const j = await r.json(); return j[0] ? [+j[0].lat, +j[0].lon] : null;
@@ -188,7 +190,7 @@ async function geocodeAll() {
   for (const p of PLACES) {
     if (p.ll) continue;
     try { const ll = await geocodeOne(p.addr); if (ll) { p.ll = ll; (geoCache[mapsKind] = geoCache[mapsKind] || {})[p.id] = ll; saveGeo(); drawMarkers(); } } catch (err) { console.warn("Не нашли адрес", p.addr, err); }
-    if (mapsKind === "osm") await sleep(1100); // правило Nominatim: не чаще 1 запроса в секунду
+    if (mapsKind === "osm" || yaGeoFailed) await sleep(1100); // правило Nominatim: не чаще 1 запроса в секунду
   }
   geoRunning = false;
 }
@@ -374,11 +376,12 @@ const V = {
       </div>
       <div>
         ${EDIT ? `<div class="card" style="border-color:var(--red);margin-bottom:16px"><b>Правка меток</b>
-          <p class="note" style="margin-top:6px">Перетащите метку на нужное здание. Потом скопируйте текст ниже и замените им всё содержимое файла places.js на GitHub.</p>
+          <p class="note" style="margin-top:6px">Выберите место в списке ниже и нажмите на карте нужное здание (или перетащите метку). Потом скопируйте текст и замените им всё содержимое файла places.js на GitHub.</p>
+          <p id="editSel" style="margin-top:8px;font-weight:700;color:var(--red)">${S.editPlace ? "Ставим: " + esc(placeOf(S.editPlace)?.name || "") + " — нажмите на карте" : "Место не выбрано"}</p>
           <textarea id="placesOut" class="inp" readonly style="height:150px;margin-top:10px;font:11.5px/1.35 ui-monospace,monospace">${esc(placesText())}</textarea>
           <button class="btn red" style="margin-top:10px;height:46px;font-size:13px" data-a="copyplaces">Скопировать</button></div>` : ""}
         <div class="lab">Все места</div>
-        <div class="plist" style="margin-top:4px">${PLACES.map(p => { const n = visible().filter(e => e.placeId === p.id).length; return `<button data-a="focus" data-k="${p.id}"><span style="flex:1"><b style="font-size:15px">${esc(p.name)}</b><br><span class="note">${esc(p.addr)}${p.note ? " · " + esc(p.note) : ""}</span></span>${n ? `<span class="tag g">${n} ${plural(n, "событие", "события", "событий")}</span>` : ""}</button>`; }).join("")}</div>
+        <div class="plist" style="margin-top:4px">${PLACES.map(p => { const n = visible().filter(e => e.placeId === p.id).length; return `<button data-a="${EDIT ? "editplace" : "focus"}" data-k="${p.id}" style="${S.editPlace === p.id ? "background:#FFF4F5" : ""}"><span style="flex:1"><b style="font-size:15px">${esc(p.name)}</b><br><span class="note">${esc(p.addr)}${p.note ? " · " + esc(p.note) : ""}</span></span>${!p.ll ? '<span class="tag o">нет на карте</span>' : n ? `<span class="tag g">${n} ${plural(n, "событие", "события", "событий")}</span>` : ""}</button>`; }).join("")}</div>
         ${mapCredit()}
       </div>
     </div></div>${nav()}`,
@@ -454,12 +457,22 @@ async function mountMaps() {
   await loadMaps();
   if (tok !== renderToken) return;
   if (!mapsKind) { [el, pel].forEach(x => { if (x) x.innerHTML = '<div class="empty" style="margin:20px">Карта не загрузилась. Проверьте интернет и обновите страницу.</div>'; }); return; }
-  if (el) { mainMap = makeMap(el, CAMPUS, 15); drawMarkers(); geocodeAll(); }
+  if (el) {
+    mainMap = makeMap(el, CAMPUS, 15); drawMarkers(); geocodeAll();
+    if (EDIT) mainMap.onClick(ll => {
+      const p = placeOf(S.editPlace); if (!p) { toast("Сначала выберите место в списке справа"); return; }
+      setPlace(p, ll); drawMarkers(); toast(p.name + ": метка поставлена");
+    });
+  }
   if (pel) {
     const d = S.draft; pick = makeMap(pel, d.lat != null ? [d.lat, d.lng] : CAMPUS, 16);
     let mk = d.lat != null ? pick.add([d.lat, d.lng], { cls: "ev", size: 24 }) : null;
     pick.onClick(ll => { d.lat = ll[0]; d.lng = ll[1]; if (mk) mk.move(ll); else mk = pick.add(ll, { cls: "ev", size: 24 }); });
   }
+}
+function setPlace(p, ll) {
+  p.ll = ll; (geoCache[mapsKind] = geoCache[mapsKind] || {})[p.id] = ll; saveGeo();
+  const o = $("#placesOut"); if (o) o.value = placesText();
 }
 function placePopup(p) {
   const evs = visible().filter(e => e.placeId === p.id);
@@ -477,7 +490,7 @@ function drawMarkers() {
     const label = p.kind === "dorm" ? p.name.replace(/\D/g, "") : p.kind === "metro" ? "М" : "НГТУ";
     const cls = n ? "ev" + (evs.some(e => e.orgUid === me || e.members.includes(me)) ? " mineev" : "") : p.kind === "dorm" ? "dorm" : "place";
     p._mk = mainMap.add(p.ll, { cls, text: n ? label + "·" + n : label, size: p.kind === "campus" ? 46 : n ? 40 : 32, popup: placePopup(p),
-      drag: EDIT, onDrag: EDIT ? ll => { p.ll = ll; (geoCache[mapsKind] = geoCache[mapsKind] || {})[p.id] = ll; saveGeo(); const o = $("#placesOut"); if (o) o.value = placesText(); } : null });
+      drag: EDIT, onDrag: EDIT ? ll => setPlace(p, ll) : null });
   });
   vis.filter(e => e.placeId === "custom" && e.lat != null).forEach(e => {
     const mine = e.orgUid === me || e.members.includes(me);
@@ -540,6 +553,9 @@ document.addEventListener("click", async ev => {
     case "go": go(k); break;
     case "filter": S.filter = k; app.querySelectorAll("[data-a=filter]").forEach(b => b.classList.toggle("on", b.dataset.k === k)); $("#feedlist").innerHTML = feedList(); break;
     case "open": mainMap?.close(); S.cur = k; go("event"); loadNames(evById(k)); break;
+    case "editplace": { S.editPlace = k; const p = placeOf(k); app.querySelectorAll("[data-a=editplace]").forEach(b => b.style.background = b.dataset.k === k ? "#FFF4F5" : "");
+      const sel = $("#editSel"); if (sel) sel.textContent = "Ставим: " + p.name + " — нажмите на карте";
+      if (p.ll && mainMap) mainMap.view(p.ll, 17); break; }
     case "copyplaces": { const o = $("#placesOut"); o?.select(); try { await navigator.clipboard.writeText(placesText()); toast("Скопировано — вставьте в places.js"); } catch { toast("Выделите текст и скопируйте вручную (Ctrl+C)"); } break; }
     case "fit": if (!mainMap) break; if (k === "campus") mainMap.view(CAMPUS, 15); else mainMap.fit(PLACES.filter(p => p.ll).map(p => p.ll)); break;
     case "focus": { const p = placeOf(k); if (mainMap && p?.ll) { if (!DESK.matches) scrollTo({ top: 0, behavior: "smooth" }); mainMap.view(p.ll, 17); setTimeout(() => p._mk?.open(), 350); } else if (!p?.ll) toast("Ищем это место на карте, попробуйте через пару секунд"); break; }
