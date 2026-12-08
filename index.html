@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NETI GO — встречи в кампусе НГТУ НЭТИ</title>
+<meta name="description" content="NETI GO: найди компанию для спорта, настолок и проектов в кампусе НГТУ НЭТИ.">
+<meta name="theme-color" content="#0E5D3D">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolygon points='0,0 100,0 75,25 25,25' fill='%237B1731'/%3E%3Cpolygon points='0,0 25,25 25,75 0,100' fill='%23D91E3B'/%3E%3Cpolygon points='100,0 100,100 75,75 75,25' fill='%230E5D3D'/%3E%3Cpolygon points='0,100 25,75 75,75 100,100' fill='%231EBB74'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--ink:#111;--muted:#555;--soft:#7a7a7a;--g:#0E5D3D;--g2:#1EBB74;--red:#C80F2E;--mar:#7B1731;--line:#DBDFEB;--track:#E6EAF3}
+*{box-sizing:border-box;min-width:0;margin:0;padding:0}
+html,body{height:100%}
+body{font:16px/1.4 Inter,system-ui,sans-serif;color:var(--ink);background:#ECEEF2;-webkit-font-smoothing:antialiased}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0}
+:focus-visible{outline:3px solid var(--g2);outline-offset:2px}
+a{color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.shell{max-width:480px;margin:0 auto;min-height:100%;background:#fff;position:relative;box-shadow:0 0 40px rgba(0,0,0,.06)}
+#app{min-height:100vh;min-height:100dvh}
+.scr{min-height:100vh;min-height:100dvh;padding:calc(env(safe-area-inset-top) + 28px) 22px 28px;display:flex;flex-direction:column}
+.scr.nav{padding-bottom:110px}
+.logo{display:flex;align-items:center;gap:12px}
+.brand{font-weight:800;letter-spacing:-.02em;line-height:.95}.brand b{color:var(--red);font-weight:800}
+h1{font-weight:800;font-size:34px;line-height:1.02;letter-spacing:-.03em;text-transform:uppercase;text-wrap:balance;overflow-wrap:anywhere}
+.lab{display:block;font-size:11px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.inp{width:100%;height:50px;border:1.5px solid var(--ink);border-radius:13px;padding:0 16px;font-size:16px;background:#fff}
+select.inp{appearance:none;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23111' stroke-width='2' fill='none'/%3E%3C/svg%3E") no-repeat right 16px center;padding-right:40px}
+textarea.inp{height:84px;padding:12px 16px;resize:vertical;line-height:1.35}
+.inp.err{border-color:var(--red);background:#FFF4F5}
+.hint{font-size:13px;color:var(--red);margin-top:6px}
+.note{font-size:13.5px;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips.row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:-22px;padding-right:22px}
+.chips.row::-webkit-scrollbar{display:none}
+.chip{min-height:38px;padding:0 16px;border:1.5px solid var(--ink);border-radius:20px;font-size:14.5px;font-weight:600;white-space:nowrap;flex:none;display:inline-flex;align-items:center}
+.chip.on{background:var(--g);border-color:var(--g);color:#fff}
+.btn{height:56px;width:100%;border-radius:30px;font-weight:700;font-size:15px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;justify-content:center;transition:transform .1s,opacity .15s;text-align:center}
+.btn:active{transform:scale(.98)}
+.btn.red{background:var(--red);color:#fff}.btn.out{border:1.5px solid var(--ink);background:#fff}.btn.grn{background:var(--g2);border:1.5px solid var(--ink);color:#111}
+.btn:disabled{opacity:.35;cursor:default}
+.cap{font-size:13px;color:var(--muted);text-align:center}
+.back{height:40px;padding:0 16px;border:1.5px solid var(--ink);border-radius:20px;font-weight:600;font-size:14px;align-self:flex-start}
+.card{border:1.5px solid var(--ink);border-radius:16px;padding:16px 18px;text-align:left;width:100%;display:block;background:#fff}
+.list{display:flex;flex-direction:column;gap:12px}
+.av{width:36px;height:36px;border-radius:50%;background:var(--mar);color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;flex:none;text-transform:uppercase}
+.bar{height:6px;border-radius:3px;background:var(--track);overflow:hidden}.bar i{display:block;height:100%;background:var(--g);border-radius:3px;transition:width .3s}
+.tag{min-height:28px;padding:3px 11px;border-radius:15px;font-size:12.5px;font-weight:700;display:inline-flex;align-items:center}
+.tag.g{background:#E3F3EA;color:var(--g)}.tag.o{border:1.5px solid var(--line);font-weight:600}
+.steps{display:flex;gap:6px}.steps i{flex:1;height:4px;border-radius:2px;background:var(--track)}.steps i.on{background:var(--g)}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{border:1.5px solid var(--ink);border-radius:16px;padding:14px;min-height:92px;display:flex;flex-direction:column;justify-content:space-between;text-align:left;gap:6px}
+.tile b{font-size:17px}.tile span{font-size:12.5px;color:var(--muted);line-height:1.3}
+.tile.on{background:var(--g);border-color:var(--g);color:#fff}.tile.on span{color:#cfe6da}
+.navbar{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:480px;height:calc(76px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:#fff;border-top:1.5px solid var(--ink);display:flex;align-items:center;justify-content:space-around;font-size:13.5px;font-weight:600;z-index:1100}
+.navbar button{padding:10px 14px;border-radius:20px}.navbar button.on{background:var(--g);color:#fff}
+.fab{position:fixed;z-index:1101;bottom:calc(92px + env(safe-area-inset-bottom));right:max(18px,calc(50% - 240px + 18px));width:auto;padding:0 22px;height:52px;font-size:14px;letter-spacing:.12em}
+.mine{font-size:11px;font-weight:700;color:var(--g);letter-spacing:.06em;text-transform:uppercase;margin-right:8px}
+.empty{border:1.5px dashed var(--line);border-radius:16px;padding:26px 20px;text-align:center;color:var(--muted);font-size:14.5px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);width:calc(100% - 40px);max-width:440px;bottom:calc(110px + env(safe-area-inset-bottom));background:#111;color:#fff;border-radius:14px;padding:14px 16px;font-size:14px;z-index:1300;animation:up .25s ease}
+@keyframes up{from{opacity:0;translate:0 16px}}
+.dim{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:1200;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:#fff;width:100%;max-width:480px;border-radius:24px 24px 0 0;padding:24px 22px calc(24px + env(safe-area-inset-bottom));animation:up .25s ease;max-height:90vh;overflow:auto}
+.sheet h3{font-size:20px;font-weight:800;margin-bottom:8px}
+.msgs{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+.msg{max-width:80%;padding:10px 14px;border-radius:16px;font-size:14.5px;background:#F1F3F7;overflow-wrap:anywhere}
+.msg small{display:block;font-size:11.5px;color:var(--muted);margin-bottom:2px;font-weight:600}
+.msg.me{align-self:flex-end;background:var(--g);color:#fff}.msg.me small{color:#cfe6da}
+.chatbar{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:480px;background:#fff;border-top:1.5px solid var(--line);padding:12px 16px calc(14px + env(safe-area-inset-bottom));display:flex;gap:8px;z-index:1100}
+.row{display:flex;align-items:center;gap:12px}.sp{flex:1}
+.banner{background:#FFF6E0;border:1.5px solid #E9C46A;border-radius:12px;padding:10px 14px;font-size:13px;color:#5a4300;margin-bottom:14px}
+.map{height:56vh;min-height:320px;border:1.5px solid var(--ink);border-radius:18px;overflow:hidden;background:#EEF0EA}
+.pickmap{height:300px;border:1.5px solid var(--ink);border-radius:14px;overflow:hidden;margin-top:8px}
+.pin{border-radius:50%;display:flex;align-items:center;justify-content:center;font:800 12px Inter,sans-serif;color:#fff;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.pin.place{background:#fff;color:var(--ink);border:2px solid var(--ink);font-size:10.5px}
+.pin.dorm{background:var(--mar);color:#fff;border-color:#fff}
+.pin.ev{background:var(--g)}.pin.ev.mineev{background:var(--red)}
+.leaflet-popup-content{font:14px/1.4 Inter,sans-serif;margin:12px 14px}
+.leaflet-popup-content b{font-size:15px}
+.links{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.links a{font-size:12.5px;font-weight:600;border:1.5px solid var(--ink);border-radius:14px;padding:5px 10px;text-decoration:none}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:10px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.spin{width:28px;height:28px;border:3px solid var(--track);border-top-color:var(--g);border-radius:50%;animation:rot 1s linear infinite;margin:40px auto}
+@keyframes rot{to{transform:rotate(360deg)}}
+.plist button{display:flex;width:100%;text-align:left;padding:12px 0;border-bottom:1px solid var(--line);gap:10px;align-items:center}
+</style>
+</head>
+<body>
+<div class="shell"><div id="app"><div class="scr"><div class="spin"></div></div></div></div>
+<div id="layer"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
