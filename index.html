@@ -9,7 +9,6 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolygon points='0,0 100,0 75,25 25,25' fill='%237B1731'/%3E%3Cpolygon points='0,0 25,25 25,75 0,100' fill='%23D91E3B'/%3E%3Cpolygon points='100,0 100,100 75,75 75,25' fill='%230E5D3D'/%3E%3Cpolygon points='0,100 25,75 75,75 100,100' fill='%231EBB74'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
 :root{--ink:#111;--muted:#555;--soft:#7a7a7a;--g:#0E5D3D;--g2:#1EBB74;--red:#C80F2E;--mar:#7B1731;--line:#DBDFEB;--track:#E6EAF3}
 *{box-sizing:border-box;min-width:0;margin:0;padding:0}
@@ -89,12 +88,57 @@ textarea.inp{height:84px;padding:12px 16px;resize:vertical;line-height:1.35}
 .spin{width:28px;height:28px;border:3px solid var(--track);border-top-color:var(--g);border-radius:50%;animation:rot 1s linear infinite;margin:40px auto}
 @keyframes rot{to{transform:rotate(360deg)}}
 .plist button{display:flex;width:100%;text-align:left;padding:12px 0;border-bottom:1px solid var(--line);gap:10px;align-items:center}
+
+.show-desk{display:none}
+.suser{display:flex;gap:10px;align-items:center;width:100%;padding:10px;border-radius:14px;border:1.5px solid var(--line)}
+.herolist{display:flex;flex-wrap:wrap;gap:10px;margin-top:28px}
+.herolist span{border:1.5px solid rgba(255,255,255,.45);border-radius:20px;padding:8px 14px;font-size:14.5px;font-weight:600}
+.mapwrap>div+div{margin-top:22px}
+@media (min-width:1024px){
+  body{background:#F3F4F6}
+  .shell{max-width:none;box-shadow:none;background:transparent}
+  #app{min-height:100vh}
+  .navbar,.fab{display:none!important}
+  .deskmain .row>.av{display:none}
+  .hide-desk{display:none}.show-desk{display:block}
+  h1{font-size:38px}
+  .desk{display:grid;grid-template-columns:260px minmax(0,1fr);min-height:100vh}
+  .side{position:sticky;top:0;height:100vh;background:#fff;border-right:1.5px solid var(--line);padding:28px 20px;display:flex;flex-direction:column;gap:22px}
+  .snav{display:flex;flex-direction:column;gap:4px}
+  .snav button{text-align:left;padding:12px 16px;border-radius:14px;font-weight:600;font-size:15.5px}
+  .snav button.on{background:var(--g);color:#fff}
+  .snav button:not(.on):hover{background:#F1F3F7}
+  .deskmain{min-width:0}
+  .scr{min-height:auto;padding:32px 36px}
+  .scr.nav{padding-bottom:40px}
+  .page{max-width:820px;margin:0 auto;background:#fff;min-height:100vh;border-inline:1.5px solid var(--line)}
+  .page.wide{max-width:1400px}
+  .split{display:grid;grid-template-columns:minmax(380px,460px) minmax(0,1fr);height:100vh}
+  .col-list{overflow:auto;background:#fff;border-right:1.5px solid var(--line);padding:12px 28px 32px}
+  .col-panel{overflow:auto;background:#fff;position:relative;display:flex;flex-direction:column}
+  .col-panel>.scr{flex:1}
+  .panelmap{height:100%;display:flex;flex-direction:column;padding:28px 32px}
+  .panelmap .map{flex:1;height:auto;min-height:0}
+  .chatbar{position:sticky;left:auto;transform:none;width:auto;max-width:none;bottom:0}
+  .tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .card:hover{background:#FAFBFC}
+  .card.sel{border-width:2.5px;box-shadow:0 0 0 4px #E3F3EA}
+  .mapwrap{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:28px;align-items:start}
+  .mapwrap>div+div{margin-top:0;max-height:calc(100vh - 170px);overflow:auto}
+  .mapwrap .map{height:calc(100vh - 230px);min-height:460px}
+  .authwrap{display:grid;grid-template-columns:minmax(0,1fr) 520px;min-height:100vh}
+  .hero{background:var(--g);color:#fff;padding:56px 64px;display:flex;flex-direction:column;justify-content:space-between;gap:40px}
+  .hero h1{text-transform:uppercase}
+  .authcol{background:#fff;overflow:auto}
+  .authcol .scr{max-width:440px;margin:0 auto;padding-top:64px;min-height:100vh}
+  .dim{align-items:center}.sheet{border-radius:24px;max-width:440px;padding-bottom:24px}
+  .toast{bottom:32px;left:auto;right:32px;transform:none;width:360px}
+}
 </style>
 </head>
 <body>
 <div class="shell"><div id="app"><div class="scr"><div class="spin"></div></div></div></div>
 <div id="layer"></div>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script type="module" src="./app.js"></script>
 </body>
 </html>
