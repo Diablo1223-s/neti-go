@@ -20,4 +20,4 @@ export const ALLOWED_DOMAIN = "nstu.ru";
 // Ключ Яндекс Карт (бесплатный): https://developer.tech.yandex.ru → «Подключить API» →
 // «JavaScript API и HTTP Геокодер». Вставьте ключ в кавычки. Пока ключа нет,
 // сайт показывает карту OpenStreetMap.
-export const YANDEX_MAPS_KEY = "";
+export const YANDEX_MAPS_KEY = "5cd6b30b-d7ea-4b12-a12d-56a6a0ceef09";
