@@ -57,7 +57,7 @@ function localBackend() {
     onAuth(cb) { authCb = cb; setTimeout(() => cb(cur())); },
     async signIn(email) { st.me = { uid: "u" + [...email.toLowerCase()].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36), email }; save(); authCb?.(cur()); },
     async signUp(email) { return this.signIn(email); },
-    async resendVerify() {}, async checkVerified() { return true; }, async resetPassword() {},
+    async resendVerify() {}, async checkVerified() { return true; }, async resetPassword() {}, async freshToken() {},
     async signOut() { st.me = null; save(); authCb?.(null); },
     async getProfile(uid) { return st.users[uid] || null; },
     async getProfiles(uids) { const r = {}; uids.forEach(u => { if (st.users[u]) r[u] = st.users[u]; }); return r; },
@@ -87,6 +87,7 @@ async function firebaseBackend() {
     resendVerify: () => A.sendEmailVerification(auth.currentUser, { url: location.origin + location.pathname }),
     async checkVerified() { await auth.currentUser.reload(); if (!auth.currentUser.emailVerified) return false; await auth.currentUser.getIdToken(true); return true; },
     resetPassword: email => A.sendPasswordResetEmail(auth, email),
+    async freshToken() { const u = auth.currentUser; if (!u) return; await u.reload(); await u.getIdToken(true); },
     signOut: () => A.signOut(auth),
     async getProfile(uid) { const s = await F.getDoc(F.doc(db, "users", uid)); return s.exists() ? s.data() : null; },
     async getProfiles(uids) { const r = {}; await Promise.all(uids.map(async u => { try { const s = await F.getDoc(F.doc(db, "users", u)); if (s.exists()) r[u] = s.data(); } catch {} })); return r; },
@@ -507,7 +508,15 @@ function authMsg(err) {
   if (c.includes("network")) return "Нет связи с сервером. Проверьте интернет.";
   return "Не получилось. Попробуйте ещё раз.";
 }
-const fail = err => { console.error(err); toast(err?.message === "full" ? "Мест больше нет" : "Не получилось. Проверьте интернет и попробуйте ещё раз."); };
+const fail = err => {
+  console.error(err);
+  const c = err?.code || "";
+  toast(err?.message === "full" ? "Мест больше нет"
+    : c.includes("permission-denied") ? "Нет доступа к базе. Выйдите и войдите снова; если не поможет — проверьте правила Firestore (код: permission-denied)."
+    : c.includes("not-found") || c.includes("failed-precondition") ? "База Firestore не найдена: создайте её в консоли Firebase (код: " + c + ")."
+    : c.includes("unavailable") ? "Нет связи с базой. Проверьте интернет."
+    : "Не получилось (" + (c || err?.message || "ошибка") + "). Попробуйте ещё раз.");
+};
 
 document.addEventListener("click", async ev => {
   const t = ev.target.closest("[data-a]"); if (!t) return;
@@ -616,6 +625,7 @@ async function boot() {
   });
 }
 async function afterLogin() {
+  try { await api.freshToken(); } catch (err) { console.warn(err); } // токен с отметкой «почта подтверждена» нужен правилам базы
   try { S.prof = await api.getProfile(S.user.uid); } catch (err) { console.error(err); S.prof = null; }
   S.hadProfile = Boolean(S.prof); S.names[S.user.uid] = S.prof;
   if (!S.prof) go("setup"); else if (["boot", "login", "verify"].includes(S.scr)) go("feed"); else render(true);
