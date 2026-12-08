@@ -236,7 +236,7 @@ function feedList() {
 const V = {
   boot: () => `<div class="scr"><div class="spin"></div></div>`,
 
-  error: () => `<div class="scr"><h1>Не удалось подключиться</h1><p style="margin-top:12px">${esc(S.err.fatal || "")}</p><p class="note" style="margin-top:8px">Проверьте firebaseConfig в config.js и подключение к интернету.</p><button class="btn out" style="margin-top:24px" data-a="reload">Обновить</button></div>`,
+  error: () => `<div class="scr"><h1>Не удалось подключиться</h1><p style="margin-top:12px">${esc(S.err.fatal || "")}</p>${S.user ? "" : `<p class="note" style="margin-top:8px">Проверьте firebaseConfig в config.js и подключение к интернету.</p>`}<button class="btn out" style="margin-top:24px" data-a="reload">Обновить</button>${S.user ? `<button class="btn red" style="margin-top:10px" data-a="logout">Выйти и войти снова</button>` : ""}</div>`,
 
   login: () => { const up = S.mode === "up"; return `<div class="scr">
     <div class="hide-desk"><div class="logo">${logo(60)}<div class="brand" style="font-size:26px">NETI<br><b>GO</b></div></div>
@@ -625,9 +625,14 @@ async function boot() {
   });
 }
 async function afterLogin() {
-  try { await api.freshToken(); } catch (err) { console.warn(err); } // токен с отметкой «почта подтверждена» нужен правилам базы
-  try { S.prof = await api.getProfile(S.user.uid); } catch (err) { console.error(err); S.prof = null; }
-  S.hadProfile = Boolean(S.prof); S.names[S.user.uid] = S.prof;
-  if (!S.prof) go("setup"); else if (["boot", "login", "verify"].includes(S.scr)) go("feed"); else render(true);
+  // Свежий токен с отметкой «почта подтверждена» нужен правилам базы, иначе чтение профиля запрещено.
+  let prof, lastErr = null;
+  for (let i = 0; i < 3; i++) {
+    try { await api.freshToken(); prof = await api.getProfile(S.user.uid); lastErr = null; break; }
+    catch (err) { lastErr = err; console.warn("Профиль не загрузился, пробую ещё раз", err); await sleep(1200); }
+  }
+  if (lastErr) { S.err = { fatal: "Не удалось загрузить ваш профиль (" + (lastErr.code || lastErr.message) + "). Выйдите и войдите снова." }; S.scr = "error"; render(); return; }
+  S.prof = prof; S.hadProfile = Boolean(prof); S.names[S.user.uid] = prof;
+  if (!prof) go("setup"); else if (["boot", "login", "verify", "setup", "error"].includes(S.scr)) go("feed"); else render(true);
 }
 boot();
