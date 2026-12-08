@@ -33,6 +33,7 @@ const repText = e => e.repeat === "weekly" ? "Каждую неделю, " + new
 const placeOf = id => PLACES.find(p => p.id === id);
 const where = e => e.placeName + (e.room ? ", " + e.room : "");
 const llOf = e => e.placeId === "custom" ? (e.lat != null ? [e.lat, e.lng] : null) : placeOf(e.placeId)?.ll;
+const placeQuery = p => p.nogeo ? "НГТУ " + p.name : p.addr;
 const gis = (addr, ll) => ll ? `https://2gis.ru/novosibirsk/geo/${ll[1]},${ll[0]}` : `https://2gis.ru/novosibirsk/search/${encodeURIComponent(addr)}`;
 const yan = (addr, ll) => ll ? `https://yandex.ru/maps/65/novosibirsk/?pt=${ll[1]},${ll[0]}&z=17&l=map` : `https://yandex.ru/maps/65/novosibirsk/?text=${encodeURIComponent("Новосибирск, " + addr)}`;
 const logo = n => `<svg width="${n}" height="${n}" viewBox="0 0 100 100" aria-hidden="true"><polygon points="0,0 100,0 75,25 25,25" fill="#7B1731"/><polygon points="0,0 25,25 25,75 0,100" fill="#D91E3B"/><polygon points="100,0 100,100 75,75 75,25" fill="#0E5D3D"/><polygon points="0,100 25,75 75,75 100,100" fill="#1EBB74"/></svg>`;
@@ -188,14 +189,14 @@ async function geocodeOne(addr) {
 async function geocodeAll() {
   if (geoRunning || !mapsKind) return; geoRunning = true;
   for (const p of PLACES) {
-    if (p.ll) continue;
+    if (p.ll || p.nogeo) continue;
     try { const ll = await geocodeOne(p.addr); if (ll) { p.ll = ll; (geoCache[mapsKind] = geoCache[mapsKind] || {})[p.id] = ll; saveGeo(); drawMarkers(); } } catch (err) { console.warn("Не нашли адрес", p.addr, err); }
     if (mapsKind === "osm" || yaGeoFailed) await sleep(1100); // правило Nominatim: не чаще 1 запроса в секунду
   }
   geoRunning = false;
 }
 const r5 = x => Math.round(x * 1e6) / 1e6;
-const placesText = () => `// Места кампуса НГТУ НЭТИ. Координаты: [широта, долгота].\n// Поправить метку: откройте сайт с #edit-places в конце адреса, перетащите метку и скопируйте этот текст.\n\nexport const CAMPUS = ${JSON.stringify(CAMPUS)};\n\nexport const PLACES = [\n${PLACES.map(({ id, kind, name, addr, note, ll }) => "  " + JSON.stringify({ id, kind, name, addr, ...(note ? { note } : {}), ll: ll ? [r5(ll[0]), r5(ll[1])] : null })).join(",\n")}\n];\n`;
+const placesText = () => `// Места кампуса НГТУ НЭТИ. Координаты: [широта, долгота].\n// Поправить метку: откройте сайт с #edit-places в конце адреса, перетащите метку и скопируйте этот текст.\n\nexport const CAMPUS = ${JSON.stringify(CAMPUS)};\n\nexport const PLACES = [\n${PLACES.map(({ id, kind, short, name, addr, nogeo, note, ll }) => "  " + JSON.stringify({ id, kind, ...(short ? { short } : {}), name, addr, ...(nogeo ? { nogeo } : {}), ...(note ? { note } : {}), ll: ll ? [r5(ll[0]), r5(ll[1])] : null })).join(",\n")}\n];\n`;
 window.copyPlaces = () => { const t = placesText(); console.log(t); navigator.clipboard?.writeText(t).catch(() => {}); return "Готово: текст выше — вставьте его в places.js"; };
 
 /* ---------- состояние ---------- */
@@ -225,7 +226,8 @@ const feedHead = () => `<h1 style="margin-top:20px">Лента событий</h
     <div style="margin-top:16px">${demo()}</div>
     <input class="inp" id="q" type="search" placeholder="Поиск по названию или месту" value="${esc(S.q)}" style="border-radius:14px">
     <div class="chips row" style="margin-top:14px">${[["all", "Все"], ...Object.keys(CATS).map(k => [k, CATS[k][0]])].map(([k, t]) => `<button class="chip ${S.filter === k ? "on" : ""}" data-a="filter" data-k="${k}">${t}</button>`).join("")}</div>`;
-const legend = () => `<div class="legend"><span><i style="background:var(--mar)"></i>Общежитие</span><span><i style="background:#fff;border:2px solid #111"></i>Кампус и метро</span><span><i style="background:var(--g)"></i>Есть события</span><span><i style="background:var(--red)"></i>Ваши события</span></div>`;
+const GROUPS = [["Учебные корпуса", ["campus", "corp"]], ["Спорт и досуг", ["sport", "other"]], ["Общежития", ["dorm"]], ["Транспорт", ["metro"]]];
+const legend = () => `<div class="legend"><span><i style="background:var(--mar)"></i>Общежитие</span><span><i style="background:#fff;border:2px solid #111"></i>Корпуса и др.</span><span><i style="background:#2D5BD3"></i>Спорт</span><span><i style="background:var(--g)"></i>Есть события</span><span><i style="background:var(--red)"></i>Ваши события</span></div>`;
 const mapCredit = () => `<p class="note" style="margin-top:10px">${mapsKind === "osm" ? "Карта © участники OpenStreetMap." : "Карта — Яндекс Карты."} Адреса общежитий — с сайта nstu.ru.</p>`;
 function feedList() {
   if (!S.loaded) return `<div class="spin"></div>`;
@@ -292,7 +294,7 @@ const V = {
 
   event: () => {
     const e = evById(S.cur); if (!e) return `<div class="scr"><button class="back" data-a="tab" data-k="${S.tab}">← Назад</button><div class="empty" style="margin-top:24px">Событие отменено или удалено.</div></div>`;
-    const me = myId(), c = e.members.length, j = e.members.includes(me), own = e.orgUid === me, ll = llOf(e), addr = e.placeId === "custom" ? e.placeName : placeOf(e.placeId)?.addr || e.placeName;
+    const me = myId(), c = e.members.length, j = e.members.includes(me), own = e.orgUid === me, ll = llOf(e), addr = e.placeId === "custom" ? e.placeName : (placeOf(e.placeId) ? placeQuery(placeOf(e.placeId)) : e.placeName);
     const names = e.members.map(u => S.names[u]?.name).filter(Boolean);
     return `<div class="scr">
     <button class="back" data-a="tab" data-k="${S.tab}">← Назад</button>
@@ -344,11 +346,11 @@ const V = {
     <input class="inp ${E.title ? "err" : ""}" id="f-title" data-d="title" maxlength="80" value="${esc(d.title)}" placeholder="Например, Волейбол" style="margin-top:7px">
     <label class="lab" for="f-place" style="margin-top:14px">Где</label>
     <select class="inp" id="f-place" data-d="placeId" style="margin-top:7px">
-      ${PLACES.filter(p => p.kind !== "metro").map(p => `<option value="${p.id}" ${d.placeId === p.id ? "selected" : ""} ${p.id === "d1" ? "disabled" : ""}>${esc(p.name)}${p.id === "d1" ? " — на ремонте" : ""}</option>`).join("")}
+      ${GROUPS.map(([t, kinds]) => `<optgroup label="${t}">${PLACES.filter(p => kinds.includes(p.kind) && p.kind !== "metro").map(p => `<option value="${p.id}" ${d.placeId === p.id ? "selected" : ""} ${p.id === "d1" ? "disabled" : ""}>${esc(p.name)}${p.id === "d1" ? " — на ремонте" : ""}</option>`).join("")}</optgroup>`).join("")}
       <option value="custom" ${d.placeId === "custom" ? "selected" : ""}>Другое место — отметить на карте</option></select>
     ${d.placeId === "custom" ? `<input class="inp ${E.placeName ? "err" : ""}" data-d="placeName" maxlength="80" value="${esc(d.placeName)}" placeholder="Название места, например «Кофейня у метро»" style="margin-top:8px">
       <div class="pickmap" id="pickmap"></div><p class="note" style="margin-top:6px;${E.pin ? "color:var(--red)" : ""}">Нажмите на карту, чтобы поставить метку.</p>` : ""}
-    <input class="inp" data-d="room" maxlength="60" value="${esc(d.room)}" placeholder="${d.placeId === "campus" ? "Корпус и аудитория, например «7 корпус, 218»" : "Уточнение: этаж, холл, зал"}" style="margin-top:8px">
+    <input class="inp" data-d="room" maxlength="60" value="${esc(d.room)}" placeholder="${placeOf(d.placeId)?.kind === "corp" ? "Аудитория, например 218" : d.placeId === "campus" ? "Корпус и аудитория, например «7 корпус, 218»" : "Уточнение: этаж, холл, зал"}" style="margin-top:8px">
     <div class="row" style="margin-top:14px;align-items:flex-start;gap:10px">
       <div style="flex:1.3"><label class="lab" for="f-date">Дата</label><input class="inp ${E.date ? "err" : ""}" id="f-date" type="date" data-d="date" value="${esc(d.date)}" style="margin-top:7px;padding:0 10px"></div>
       <div style="flex:1"><label class="lab" for="f-time">Время</label><input class="inp" id="f-time" type="time" data-d="time" value="${esc(d.time)}" style="margin-top:7px;padding:0 10px"></div></div>
@@ -380,8 +382,8 @@ const V = {
           <p id="editSel" style="margin-top:8px;font-weight:700;color:var(--red)">${S.editPlace ? "Ставим: " + esc(placeOf(S.editPlace)?.name || "") + " — нажмите на карте" : "Место не выбрано"}</p>
           <textarea id="placesOut" class="inp" readonly style="height:150px;margin-top:10px;font:11.5px/1.35 ui-monospace,monospace">${esc(placesText())}</textarea>
           <button class="btn red" style="margin-top:10px;height:46px;font-size:13px" data-a="copyplaces">Скопировать</button></div>` : ""}
-        <div class="lab">Все места</div>
-        <div class="plist" style="margin-top:4px">${PLACES.map(p => { const n = visible().filter(e => e.placeId === p.id).length; return `<button data-a="${EDIT ? "editplace" : "focus"}" data-k="${p.id}" style="${S.editPlace === p.id ? "background:#FFF4F5" : ""}"><span style="flex:1"><b style="font-size:15px">${esc(p.name)}</b><br><span class="note">${esc(p.addr)}${p.note ? " · " + esc(p.note) : ""}</span></span>${!p.ll ? '<span class="tag o">нет на карте</span>' : n ? `<span class="tag g">${n} ${plural(n, "событие", "события", "событий")}</span>` : ""}</button>`; }).join("")}</div>
+        ${GROUPS.map(([t, kinds]) => `<div class="lab" style="margin-top:14px">${t}</div>
+        <div class="plist" style="margin-top:2px">${PLACES.filter(p => kinds.includes(p.kind)).map(p => { const n = visible().filter(e => e.placeId === p.id).length; return `<button data-a="${EDIT ? "editplace" : "focus"}" data-k="${p.id}" style="${S.editPlace === p.id ? "background:#FFF4F5" : ""}"><span style="flex:1"><b style="font-size:15px">${esc(p.name)}</b><br><span class="note">${esc(p.addr)}${p.note ? " · " + esc(p.note) : ""}</span></span>${!p.ll ? '<span class="tag o">нет на карте</span>' : n ? `<span class="tag g">${n} ${plural(n, "событие", "события", "событий")}</span>` : ""}</button>`; }).join("")}</div>`).join("")}
         ${mapCredit()}
       </div>
     </div></div>${nav()}`,
@@ -478,7 +480,7 @@ function placePopup(p) {
   const evs = visible().filter(e => e.placeId === p.id);
   return `<b>${esc(p.name)}</b><br><span style="color:#555">${esc(p.addr)}${p.note ? "<br>" + esc(p.note) : ""}</span>
     ${evs.length ? `<div style="margin-top:8px">${evs.slice(0, 5).map(e => `<a href="#" data-a="open" data-k="${esc(e.id)}" style="display:block;margin-top:4px;font-weight:600">${esc(e.title)} — ${when(nextAt(e))}</a>`).join("")}</div>` : '<div style="margin-top:6px;color:#555">Событий пока нет</div>'}
-    <div class="links"><a href="${gis(p.addr, p.ll)}" target="_blank" rel="noopener">2ГИС</a><a href="${yan(p.addr, p.ll)}" target="_blank" rel="noopener">Яндекс Карты</a></div>`;
+    <div class="links"><a href="${gis(placeQuery(p), p.ll)}" target="_blank" rel="noopener">2ГИС</a><a href="${yan(placeQuery(p), p.ll)}" target="_blank" rel="noopener">Яндекс Карты</a></div>`;
 }
 function drawMarkers() {
   if (!mainMap) return;
@@ -487,9 +489,9 @@ function drawMarkers() {
   PLACES.forEach(p => {
     if (!p.ll) return;
     const evs = vis.filter(e => e.placeId === p.id), n = evs.length;
-    const label = p.kind === "dorm" ? p.name.replace(/\D/g, "") : p.kind === "metro" ? "М" : "НГТУ";
-    const cls = n ? "ev" + (evs.some(e => e.orgUid === me || e.members.includes(me)) ? " mineev" : "") : p.kind === "dorm" ? "dorm" : "place";
-    p._mk = mainMap.add(p.ll, { cls, text: n ? label + "·" + n : label, size: p.kind === "campus" ? 46 : n ? 40 : 32, popup: placePopup(p),
+    const label = p.short || p.name.replace(/\D/g, "");
+    const cls = n ? "ev" + (evs.some(e => e.orgUid === me || e.members.includes(me)) ? " mineev" : "") : p.kind === "dorm" ? "dorm" : p.kind === "sport" ? "sport" : "place";
+    p._mk = mainMap.add(p.ll, { cls, text: n ? label + "·" + n : label, size: p.kind === "campus" ? 46 : n ? 42 : label.length > 1 ? 34 : 30, popup: placePopup(p),
       drag: EDIT, onDrag: EDIT ? ll => setPlace(p, ll) : null });
   });
   vis.filter(e => e.placeId === "custom" && e.lat != null).forEach(e => {
